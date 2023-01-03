@@ -1,6 +1,6 @@
 # Tabela de Conteúdo
-1. [Lab Infrastructure as Code - IaC](#Lab-Infrastructure-as-Code---IaC)
-2. [Construindo a Infraestrutura com Terraform](#Construindo-a-Infraestrutura-com-Terraform)
+1. [Criando e gerenciando containers](#Criando-e-gerenciando-containers)
+2. [Container](#Container)
 3. [Configurando Acesso SSH a Máquina AWS](#Configurando-acesso-SSH-a-máquina-AWS)
 4. [Configurando Grupo Segurança EC2 AWS](#Configurando-Grupo-Segurança-EC2-AWS)
 4. [Provisionando a Infraestrutura com o Ansible](#Provisionando-a-Infraestrutura-com-o-Ansible)
@@ -50,9 +50,62 @@ Para gerenciar os recursos físicos que são compartilhados entre esses processo
 Então graças aos namespaces e aos Cgroups nós conseguimos garantir isolamento, conseguimos garantir que nosso container funcione sem instalar um sistema operacional dentro dele, e também conseguiremos ter um controle de gerenciamento de recursos, como memória de CPU.
 
 
+# Docker Hub
 
+[Docker Hub] é um serviço de repositório fornecido pelo Docker para localizar e compartilhar imagens de contêiner.
 
+Quando executamos o comando ```Docker run``` o docker tenta buscar a imagem no repositório local, e caso não encontre, tenta buscar no repositório remoto que no caso é o Docker Hub.
+ 
+Veja no exemplo onde o docker não encontrou a imagem no repositório local:
+```sh
+   docker run hello-world
+```
+```sh
+   Unable to find image 'hello-world:latest' locally
+   latest: Pulling from library/hello-world
+   2db29710123e: Pull complete
+   Digest: sha256:c77be1d3a47d0caf71a82dd893ee61ce01f32fc758031a6ec4cf1389248bb833
+   Status: Downloaded newer image for hello-world:latest
+
+   Hello from Docker!
+   This message shows that your installation appears to be working correctly.
+```
+
+Agora veja um exemplo onde a imagem já existe no repositório local:
+```sh
+   Hello from Docker!
+   This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+ 1. The Docker client contacted the Docker daemon.
+ 2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+ 3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+ 4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+```
+
+O comando ```docker image list``` lista todas as imagens do repositório local na máquina host onde o Docker está instalado.
+
+```sh
+REPOSITORY                            TAG       IMAGE ID       CREATED         SIZE
+dockeridjoseromario/app-node          1.0       19fd2d3c0477   5 days ago      917MB
+dockeridjoseromario/app-node-docker   1.0       98514282d9f8   7 days ago      916MB
+node                                  14        0f2c7f307e4d   13 days ago     916MB
+bash                                  latest    2552d69c6348   2 weeks ago     12.9MB
+ubuntu                                latest    6b7dfa7e8fdb   3 weeks ago     77.8MB
+hello-world                           latest    feb5d9fea6a5   15 months ago   13.3kB
+mongo                                 4.4.6     61ea24dc52c6   17 months ago   423MB
+dockersamples/static-site             latest    f589ccde7957   6 years ago     191MB
+```
+
+Podemos usar o comando ````docker pull``` antes de criamos o container com o comando ```docker run```. Dessa forma, a imagem é salva no repositório local e não será mais necessário baixa-la do Docker Hub quando rodar o comando ```docker run```.
+```sh
+   docker pull hello-world
+```
 
 [README]: ../#readme
 [Cgroups]: https://access.redhat.com/documentation/pt-br/red_hat_enterprise_linux/6/html/resource_management_guide/ch01
+[Docker Hub]: https://hub.docker.com 
 
