@@ -49,6 +49,19 @@ Para gerenciar os recursos físicos que são compartilhados entre esses processo
 
 Então graças aos namespaces e aos Cgroups nós conseguimos garantir isolamento, conseguimos garantir que nosso container funcione sem instalar um sistema operacional dentro dele, e também conseguiremos ter um controle de gerenciamento de recursos, como memória de CPU.
 
+### Alguns comando importantes
+
+* docker run -> Usado para criar um container;
+* docker stop -> Usado par a parar um container. Recebi o ```ID``` ou ```name``` do container com parâmetro;
+* docker start -> Usado para iniciar um container que esteja parado. Recebi o ```ID``` ou ```name``` do container como parâmetro;
+* docker ps -> Lista os containers ativos;
+* docker ps -a -> Lista todos os containers (ativos e não ativos);
+* docker exec -it -> Usado para executar um comando dentro do container, onde a flag ```-it``` o ```i``` quis que é em modo interativo e o ```t``` para usar o terminal padrão do container;
+* docker pause -> Usado para pausar um container;
+* docker unpause -> Usado para ativar container que esteja com o status ```PAUSED```;
+* docker --help -> Lista todos os comandos do docker;
+* docker rm -> Usado para remover um container.  Recebi o ```ID``` ou ```name``` do container como parâmetro;
+
 
 # Docker Hub
 
@@ -100,10 +113,96 @@ mongo                                 4.4.6     61ea24dc52c6   17 months ago   4
 dockersamples/static-site             latest    f589ccde7957   6 years ago     191MB
 ```
 
-Podemos usar o comando ````docker pull``` antes de criamos o container com o comando ```docker run```. Dessa forma, a imagem é salva no repositório local e não será mais necessário baixa-la do Docker Hub quando rodar o comando ```docker run```.
+Podemos usar o comando ```docker pull``` antes de criamos o container com o comando ```docker run```. Dessa forma, a imagem é salva no repositório local e não será mais necessário baixa-la do Docker Hub quando rodar o comando ```docker run```.
 ```sh
    docker pull hello-world
 ```
+
+
+# Fluxo da criação de containers
+
+Na imagem a qual vamos executar um container, é definido qual o comando que o container irá executar na inicialização.
+ 
+Vamos fazermos um teste com a imagem ```ubuntu```, a qual está definida o comando ```bash``` na inicialização do container. A flag ```--name``` define o nome do container, senão passarmos o docker irá gerar um nome aleatório. 
+```sh
+   docker run --name "ubuntu_01" ubuntu
+```
+
+Então ele subiu o container e executou o comando bash. O comando bash fez o que tinha que fazer, e o container foi encerrado por que já não tinha mais nenhum processo em aberto segurando a existência do container.
+
+Vamos executarmos o comando ```docker ps -a``` para vermos os ```status``` dos containers (ativos e não ativos) na máquina host. A coluna STATUS diz que o container está encerrado quando o valor é "Exited" e ativo quando o valor é "UP"
+```sh
+   docker ps -a
+```
+```sh
+   CONTAINER ID   IMAGE         COMMAND    CREATED          STATUS                      PORTS     NAMES
+   f62d6d1c74da   ubuntu        "bash"     46 minutes ago   Exited (0) 46 minutes ago             ubuntu_01
+   9d2ec51b30fd   hello-world   "/hello"   4 days ago       Exited (0) 4 days ago                 wizardly_mccarthy
+```
+
+Obs.: Para que um container permaneça em execução deve ter no mínimo um processo dentro dele. E como só pedimos para ele executar um bash, ele abriu, fez o papel e fechou.
+
+
+Vamos criamos novamente um container, mas agora com as flag -d -i onde o -d é de detach para rodar o comando em background e o -it em modo interativo.
+```sh
+   docker run -d -i --name "ubuntu_02" ubuntu
+```
+```sh
+   docker ps -a
+```
+```sh
+   CONTAINER ID   IMAGE         COMMAND    CREATED          STATUS                      PORTS     NAMES
+   6f433c1aaef9   ubuntu        "bash"     46 minutes ago   Up 46 minutes                         ubuntu_02
+   f62d6d1c74da   ubuntu        "bash"     46 minutes ago   Exited (0) 46 minutes ago             ubuntu_01
+   9d2ec51b30fd   hello-world   "/hello"   4 days ago       Exited (0) 4 days ago                 wizardly_mccarthy
+```
+Veja que agora o STATUS container de nome ```ubuntu_02``` é UP de ativo. 
+
+> DICA                                                                                                                                                
+> Podemos acessa o container de ativo de nome ```ubuntu_02``` através do comando ```docker exec -it ubuntu_02 bash``` e ver que existe processo com o comando top do Linux. Para sair do container digite ```exit``` na linha de comando.   
+
+Então senão tivermos cuidado, nós simplesmente acabaremos criando containers zumbi. Eles vão subir e morrer logo em seguida, porque não teremos nenhum processo travando-os.
+
+# Acessando um Container Ativo
+
+Vamos usamos o comando ```docker exec``` para acessarmos o container de nome ```ubuntu_02``` que criamos agora a pouco.
+```sh
+   docker exec -it ubunto_02 bash
+```
+
+Então agora eu estou dentro do terminal do meu container. Então tudo que eu fizer agora, como vimos naquela questão dos namespaces, estará devidamente isolado. Nós temos processo isolado, rede isolada, a intercomunicação de processos, file system, e o Kernel.
+
+Já que estamos no terminal do nosso ```ubuntu_02```, vamos entrar na home e criar um arquivo e depois executar o comando ls. Veja que nosso arquivo está lá.
+
+```sh
+   cd 
+```
+```sh
+   touch eu-sou-um-arquivo.txt
+```
+```sh
+   ls
+```
+
+Mas se irmos na máquina host e entrarmos na home não aparece nada, porque são sistemas de arquivos isolados, graças ao namespace de MNT. É o file system que está completamente isolado.
+
+Nós podemos fazer diversas coisas agora nesse Ubuntu, porque ele vai estar devidamente isolado do nosso sistema. Nós poderíamos executar os comandos apt, com apt update, apt install, conforme nossa demanda, e vai estar tudo isolado do nosso sistema original.
+
+Vou sair do terminal mais uma vez e executar outro comando como, por exemplo, docker pause e passar o ID do nosso container de novo. Com isso nós podemos também pausar o nosso container.
+
+E eu posso simplesmente despausar esse container com o comando docker unpause.
+
+E se eu tentar acessar agora eu vou conseguir. E se eu der um top vemos que nossa árvore de processos a princípio foi mantida, porque ele mantém todo o nosso fluxo de execução, assim como nossos arquivos. Essa é uma situação menos agressiva em relação ao stop que podemos fazer.
+E agora eu posso remover esse meu container com docker rm, que é o comando de remoção, passando o ID do meu container. Com isso ele vai remover.
+Se eu criar mais uma vez com o nosso docker run Ubuntu sleep 1d e manter um sleep de um dia, ele vai travar nosso terminal. E por fim, se eu abrir um novo e fizer um docker exec –it 48aac971d7fb bash neste nosso terminal que foi criado, nós acessamos o nosso terminal. Se entrarmos na nossa home com ls o nosso arquivo sumiu.
+
+
+
+
+
+
+
+                                                                                                                            
 
 [README]: ../#readme
 [Cgroups]: https://access.redhat.com/documentation/pt-br/red_hat_enterprise_linux/6/html/resource_management_guide/ch01
