@@ -26,7 +26,8 @@ O **Docker** é uma plataforma open source que facilita a criação e administra
 
 # Container
 
-É um espaço isolado dentro de um servidor, destinado à execução de aplicativos distribuídos, que permite rodar múltiplos sistemas separados em um único sistema operacional (SO) isoladamente.
+É um espaço isolado dentro de um servidor, destinado à execução de aplicativos distribuídos, que permite rodar múltiplos sistemas separados em um único sistema operacional isoladamente.
+A base dos containers são as imagens, que são as representações estáticas dos aplicativos ou dos serviços com suas configurações e dependências.
 
 ### Como os containers funcionam?
 * O container é um processo dentro do sistema operacional;
