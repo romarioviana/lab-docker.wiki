@@ -4,6 +4,8 @@
 3. [Docker Hub](#Docker-Hub)
 4. [Fluxo da criação de containers](#Fluxo-da-criação-de-containers)
 5. [Acessando um Container Ativo](#Acessando-um-Container-Ativo)
+6. [Mapeando Port Container](#Mapeando-Port-Container)
+
 
 
 # Criando e gerenciando containers
@@ -53,16 +55,16 @@ Então graças aos namespaces e aos Cgroups nós conseguimos garantir isolamento
 
 ### Alguns comando importantes
 
-* docker run -> Usado para criar um container; Ele vai no repositório de imagens, no nosso caso o Docker Hub, validando todas as camadas das imagens que ele precisa para fazer a execução desse container, depois faz todo o download e extração das camadas para máquina onde está rondo o docker.
-* docker stop -> Usado par a parar um container. Recebi o ```ID``` ou ```name``` do container com parâmetro;
-* docker start -> Usado para iniciar um container que esteja parado. Recebi o ```ID``` ou ```name``` do container como parâmetro;
-* docker ps -> Lista os containers ativos;
-* docker ps -a -> Lista todos os containers (ativos e não ativos);
-* docker exec -it -> Usado para executar um comando dentro do container, onde a flag ```-it``` o ```i``` quis que é em modo interativo e o ```t``` para usar o terminal padrão do container;
-* docker pause -> Usado para pausar um container;
-* docker unpause -> Usado para ativar container que esteja com o status ```PAUSED```;
-* docker --help -> Lista todos os comandos do docker;
-* docker rm -> Usado para remover um container.  Recebi o ```ID``` ou ```name``` do container como parâmetro;
+* docker run: Usado para criar um container;
+* docker stop: Usado par a parar um container. Recebi o ```ID``` ou ```name``` do container com parâmetro;
+* docker start: Usado para iniciar um container que esteja parado. Recebi o ```ID``` ou ```name``` do container como parâmetro;
+* docker ps: Lista os containers ativos;
+* docker ps -a: Lista todos os containers (ativos e não ativos);
+* docker exec -it: Usado para executar um comando dentro do container, onde a flag ```-it``` o ```i``` quis que é em modo interativo e o ```t``` para usar o terminal padrão do container;
+* docker pause: Usado para pausar um container;
+* docker unpause: Usado para ativar container que esteja com o status ```PAUSED```;
+* docker --help: Lista todos os comandos do docker;
+* docker rm: Usado para remover um container.  Recebi o ```ID``` ou ```name``` do container como parâmetro;
 
 
 # Docker Hub
@@ -199,8 +201,38 @@ E agora eu posso remover esse meu container com docker rm, que é o comando de r
 Se eu criar mais uma vez com o nosso docker run Ubuntu sleep 1d e manter um sleep de um dia, ele vai travar nosso terminal. E por fim, se eu abrir um novo e fizer um docker exec –it 48aac971d7fb bash neste nosso terminal que foi criado, nós acessamos o nosso terminal. Se entrarmos na nossa home com ls o nosso arquivo sumiu.
 
 
+# Mapeando Port Container
 
+Se subirmos um container que tenha uma aplicação Web rodando na porta ```80``` por ```ex.: http://127.0.0.1/:80```, essa aplicação não será acessível fora do container pois as portas são internas do container, isso acontece devido ao ```namespace NET``` que faz o isolamento das interfaces de rede do container com a máquina host. 
+Então a porta ```80``` do meu container não é exatamente uma porta que já está mapeada na minha máquina host. Nesse caso, precisamos expor / mapear a porta interna do container com a ports da nossa máquina host para que a aplicação fique acessível fora do container.
+Para isso, usamos as flags ```-P``` ou ```-p```. Onde a ```-P``` maiúsculo gera uma porta aleatória para o nosso host, já com a flag ```-p``` minúsculo nós podemos passar o número da porta do no nosso host que será mapeada com a porta do container. 
 
+> Info: As vezes não é legar usar a flag -P por que ela gera uma porta aleatória para o host e podemos ter problemas de conflito de portas.
+
+Para exemplificar, vamos executarmos o comando ```docker run``` para criar um container com a imagem dockersamples/static-site do Docker Hub. Essa imagem contém um site estático que responde na porta 80. 
+
+> Info: A flag ```-d```, de detached é para não travar o terminal, a ```--name``` define o nome do container e a ```-p``` 8080:80 faz o mapeamento da porta 8080 do host com a porta 80 do container.
+
+```sh
+   $ docker run -d -p 8080:80 --name site dockersamples/static-site
+```
+
+Agora execute o comando docker port passando NAME ou ID do container criado para ver as portas mapeadas:
+```sh
+   $ docker port static-site
+```
+Saída:
+```sh
+   80/tcp -> 0.0.0.0:8080
+   80/tcp -> :::8080
+```
+Agora que a porta ```8080``` da máquina host está mapeada para a porta ```80``` do container, conseguimos acessar a aplicação ```[http://172.0.0.1:8080]``` fora do container.
+
+Para exercitar e entender o funcionamento do isolamento de rede, execute o comando Docker run com a flag ```-P```, e depois execute sem a flag ```-p e -P``` e veja como funciona o isolamento. Execute os comandos ```docker port site``` e ```docker ps -a``` para ver a portas mapeadas e os containers ativos respectivamente.
+
+> Dica.: Execute o comando ```docker exec –it site bash```, para acessar o container criado, e depois o comando ```curl http://172.0.0.1:80``` para testar o acesso a aplicação de dentro do container.
+
+Para finalizar, vimos que mesmo com o isolamento de rede, podemos fazer o mapeamento de portas host / container para expor nossa aplicação de forma que ela fique acessível fora do container.
 
 
 
