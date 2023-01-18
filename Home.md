@@ -53,7 +53,7 @@ Então graças aos namespaces e aos Cgroups nós conseguimos garantir isolamento
 
 ### Alguns comando importantes
 
-* docker run -> Usado para criar um container;
+* docker run -> Usado para criar um container; Ele vai no repositório de imagens, no nosso caso o Docker Hub, validando todas as camadas das imagens que ele precisa para fazer a execução desse container, depois faz todo o download e extração das camadas para máquina onde está rondo o docker.
 * docker stop -> Usado par a parar um container. Recebi o ```ID``` ou ```name``` do container com parâmetro;
 * docker start -> Usado para iniciar um container que esteja parado. Recebi o ```ID``` ou ```name``` do container como parâmetro;
 * docker ps -> Lista os containers ativos;
