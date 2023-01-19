@@ -5,6 +5,7 @@
 4. [Fluxo da criação de containers](#Fluxo-da-criação-de-containers)
 5. [Acessando um Container Ativo](#Acessando-um-Container-Ativo)
 6. [Mapeando Port Container](#Mapeando-Port-Container)
+7. [Entendendo e criando imagens Docker](#Entendendo-e-criando-imagens-Docker)
 
 
 
@@ -179,13 +180,7 @@ Então agora eu estou dentro do terminal do meu container. Então tudo que eu fi
 Já que estamos no terminal do nosso ```ubuntu_02```, vamos entrar na home e criar um arquivo e depois executar o comando ls. Veja que nosso arquivo está lá.
 
 ```sh
-   cd 
-```
-```sh
-   touch eu-sou-um-arquivo.txt
-```
-```sh
-   ls
+   cd && touch eu-sou-um-arquivo.txt && ls
 ```
 
 Mas se irmos na máquina host e entrarmos na home não aparece nada, porque são sistemas de arquivos isolados, graças ao namespace de MNT. É o file system que está completamente isolado.
@@ -214,12 +209,12 @@ Para exemplificar, vamos executarmos o comando ```docker run``` para criar um co
 > Info: A flag ```-d```, de detached é para não travar o terminal, a ```--name``` define o nome do container e a ```-p``` 8080:80 faz o mapeamento da porta 8080 do host com a porta 80 do container.
 
 ```sh
-   $ docker run -d -p 8080:80 --name site dockersamples/static-site
+   docker run -d -p 8080:80 --name site dockersamples/static-site
 ```
 
 Agora execute o comando docker port passando NAME ou ID do container criado para ver as portas mapeadas:
 ```sh
-   $ docker port static-site
+   docker port static-site
 ```
 Saída:
 ```sh
@@ -235,8 +230,169 @@ Para exercitar e entender o funcionamento do isolamento de rede, execute o coman
 Para finalizar, vimos que mesmo com o isolamento de rede, podemos fazer o mapeamento de portas host / container para expor nossa aplicação de forma que ela fique acessível fora do container.
 
 
+# Entendendo e criando imagens Docker
 
-                                                                                                                            
+Uma imagem nada mais é do que um conjunto de camadas. Onde cada camada é independente, por exemplo, cada uma tem o seu respectivo identificador.
+Quando comando ```docker run``` é executado pela primeira vez para uma imagem, a imagem é baixada para o repositório local do docker. Caso ele precise dela novamente, primeiro procura no repositório local e senão encontrar procura no repositório remoto Docker Hub. 
+
+Podemos ver as imagens que temos baixadas no repositório local do docker através do seguinte comando:
+
+```sh
+   docker images
+```
+```sh
+REPOSITORY                TAG     IMAGE ID       CREATED       SIZE
+bash                      latest  2552d69c6348   13 days ago   12.9MB
+ubuntu                    latest  6b7dfa7e8fdb   2 weeks ago   77.8MB
+hello-world               latest  feb5d9fea6a5   15 months ago 13.3kB
+dockersamples/static-site latest  f589ccde7957   6 years ago   191MB
+```
+
+Para sabemos mais detalhes sobre a imagem, podemos usar o comando ```docker inspect``` passando o ```ID ou Name``` da imagem.
+
+```sh
+   docker inspect dockersamples/static-site
+```
+É retornado um conjunto muito grande de informação detalhadas sobre determinada imagem do nosso Docker local. Como o ID, tag do repositório, digest que foi utilizado para validação da imagem, se tem alguma imagem que é um parent, data de criação, o container, container config, etc. 
+
+Para vermos as camadas da imagem, podemos usar o comando ```docker history``` passando o ```ID ou Name```.
+
+```sh
+   docker history dockersamples/static-site
+```
+```sh
+IMAGE      CREATED     CREATED BY                                          
+98514282d  3 day ago   ENTRYPOINT ["/bin/sh" "-c" "npm start"]              
+<missing>  3 day ago   RUN /bin/sh -c npm install # buildkit              
+<missing>  3 day ago   COPY . . # buildkit                             
+<missing>  3 day ago   WORKDIR /labs/exemplo-node-docker                      
+...........
+```
+As camadas são aglutinadas, empilhadas umas nas outras, e dessa forma elas formam essa imagem final que é ```dockersamples/static-site```.
+Quando o comando ```docker run``` pela primeira vez ou simplesmente um ```docker pull``` para não executar o container, mas só baixar a imagem, o docker faz o download da imagem (das camadas). Mas pode ser que, que no nosso host nós já tenhamos algumas das camadas, então quando executamos um ```pull``` ou ```run```, o docker irá fazer download somente das camadas que não existem no nosso host. 
+O Docker é inteligente o suficiente para reutilizar as camadas para compor novas imagens, melhorando a performance já que não duplica informações (camadas). Isso por si só já é muito interessante, por que conseguimos ter a reutilização.
+
+As imagens são ```read only```. Isso significa que não conseguimos modificar as camadas dessa imagem depois que ela foi criada sendo ela imutável. 
+Mas quando criamos um container com o comando ```docker run``` é criada uma camada adicional read-write, de leitura e escrita. Digamos que é uma camada temporária em cima da imagem, onde conseguimos escrever informações. E no momento em que esse container é deletado, essa camada extra também é deletada.
+
+Por exemplo, quando acessamos um container com o comando ```docker run –it ubuntu bash```, e criar um arquivo qualquer com o comando ```touch um-arquivo-qualquer.txt```, o arquivo é criado nessa camada temporária de read-write criada com o container.
+
+Um dos fatores que faz os containers serem tão otimizados e leves, além de serem simplesmente processos dentro do nosso sistema, é que quando um container entra em execução, nós estamos sempre reaproveitando a mesma imagem. Pois como a imagem é apenas de leitura, nós podemos ter um, dois, 100 ou 10 mil containers baseados na mesma imagem. A diferença é que cada um desses containers vai ter só uma camada diferente de um para o outro de ```read-write```.
+
+Então no fim das contas o que acontece é que quando definimos um container ou outro baseado na mesma imagem também logo em seguida, o tamanho do container no fim das contas vai ser só o tamanho da camada de escrita que estamos gerando para ele, porque a imagem em si será reutilizada para cada um deles. Isso é muito legal.
+
+## Criando a primeira imagem Docker
+
+O primeiro passo para criamos uma imagem docker, é cria o arquivo de definição Dockerfile. Esse Dockerfile irá conter todos os passos necessários para a criação a imagem.
+
+Vamos usar um projeto de exemplo já existente, então baixe o seguinte projeto que já tem o Dockerfile do repositório no GitHub com o comando:
+
+```sh
+   git clone https://github.com/romarioviana/frist-docker-image.git
+```
+Entre no diretório ```frist-docker-image``` e vizualise o conteúdo do arquivo Dockfile com seu editor preferido.
+
+O que está definido nesse arquivo Dockerfile:
+* Então a partir desse momento nós estamos copiando o conteúdo do diretório do nosso host para o diretório de dentro da nossa imagem que irá virar um container;
+* 1º comando: Que vamos utilizar imagem do Node na versão 14 como base para nossa imagem;
+* 2 º comando: Definir o diretório padrão de trabalho onde os comandos serão executados no container;
+* 3 º comando: Defini variável com o valor da porta, que será usar em tempo de build da imagem com o valor;
+* 4 º comando: Defini variável de ambiente com o valor da porta, que será usada pela aplicação dentro do container;
+* 5 º comando: Defini a exposição da porta que a aplicação irá usar dentro do container;
+* 6 º comando: Defini o diretório do host de onde será copiar o conteúdo, para o diretório da imagem no container. Onde está o nosso ```Dockerfile``` na máquina host, ```frist-docker-image```, para a pasta dentro da nossa imagem ```/app-node``` que foi definida como o WORKDIR.
+* 7 º comando: Define a execução do comando ```npm install``` enquanto a imagem estiver sendo criada.
+* 8 º comando: Define por fim, quando o container for executado a partir dessa imagem, o comando executado será o ```npm start```.
+
+Agora que já entendemos as definições do arquivo ```Dockerfile```, vamos gerar a imagem com o seguinte comando:
+
+```sh
+   docker build -t dockeridjoseromario/app-node:1.3 .
+```
+
+> Info: A flag ```-t``` indica o nome da imagem que será gerada, o ```:``` indica a versão e o ```.``` no final do comando indica que o comando será executado no contexto do diretório atual.
+
+Nesse exato momento, o docker irá pegar a imagem do Node na versão 14 para construir uma nova imagem utilizando essa como base, irá gerar as camadas, irá executar o comando ```npm install``` e por fim irá definir comando ```npm start``` para ser executado na inicialização do container.
+
+Para ver a imagem gerada no nosso repositório local do docker, execute o seguinte comando:
+
+```sh
+   docker images 
+```
+```sh
+REPOSITORY                        TAG       IMAGE ID       CREATED         SIZE
+dockeridjoseromario/app-node      1.3       e661e4a03f4b   3 hours ago       917MB
+```
+
+Vamos rodar um container a partir de nossa imagem criada com o seguinte comando:
+
+```sh
+   docker run -d -p 3001:3000 dockeridjoseromario/app-node:1.3
+```
+
+> Info: A flag ```-d``` indica para rodar o container em background, ```-p``` faz o mapeamento da ```port 3001 do host``` com a ```port 3000 do container``` e por fiz o parâmetro com o ```nome e versão``` da imagem. PS.: lembra que a porta ```3000``` foi definida no Dockerfile com a instrução EXPOSE.
+
+
+E agora vá no navegador e tentarmos acessar o “http://localhost:3001”, está tudo funcionando, conseguimos acessar a nossa aplicação agora de maneira conteinerizada.
+
+Então nós criamos nossa própria imagem e executamos um container a partir dela. Isso é muito legal.
+
+> Info: Execute o comando ```docker history dockeridjoseromario/app-node:1.3``` para ver como a imagem foi construída (camadas).
+
+> Dica: O comando ```docker ps -a``` lista todos os containers em execução. O comando ```docker stop $(docker ps -aq)``` para parar todos os containers. 
+
+> Dica: Na documentação do Docker é bem completa com exemplos das instruções para a geração de imagem. https://docs.docker.com/engine/reference/commandline/images/                    
+                                                                                                        
+
+## Subindo a imagem para o Docker Hub
+
+Agora vamos fazer o ```push``` da nossa imagem para o Docker Hub. O primeiro passo é que você crie sua conta no [Docker Hub]. Você define seu username, seu e-mail e sua senha, aceita os termos e marca o recaptcha. Depois é só clicar em “Sign Up” e confirmar sua conta por e-mail.
+
+Para subir a nossa imagem para o Docker Hub o primeiro passo que precisamos fazer é autenticar a nossa conta no ```Command Line Interface``` do Docker, para que ele saiba que somos realmente quem nós somos.
+
+Então execute o comando:
+
+```sh 
+   docker login -u dockeridjoseromario 
+```
+```sh
+Password:
+
+Login Succeeded
+```
+> Info: O ```dockeridjoseromario``` é o meu nome de usuário altere para o seu usuároi. Quando você der um ```Enter``` ele vai pedir a senha.
+
+ 
+Agora que estamos autenticados no DockerHub, execute o comando docker push seguido do nome e versão da imagem para o docker fazer o push para o Docker Hub.
+
+> Info: O primeiro prefixo do nome da imagem deve ser o seu username na conta do Docker Hub, senão você não irá conseguir fazer o push.
+
+```sh
+   docker push dockeridjoseromario/app-node:1.3
+```
+```sh
+The push refers to repository [docker.io/dockeridjoseromario/app-node]
+f18e1cfdff2a: Pushed
+1df05367b153: Pushed
+8a3e65dd1c71: Layer already exists
+19a3afcb72af: Layer already exists
+ae7bdbe53cbf: Layer already exists
+8feb478aad9b: Layer already exists
+cb5adc24fcf7: Layer already exists
+b1721623f622: Layer already exists
+713cb2b1e6c1: Layer already exists
+c1842b709be1: Layer already exists
+371587d8d651: Layer already exists
+a416f5060b0c: Layer already exists
+1.3: digest: sha256:04d9be7e13261ebe5d1e51eea398bb625a3c1f2849357685dcfa94720f5414bb size: 2840 
+```
+
+Agora acesse a sua conta no Docker Hub e verifique se a imagem está lá. 👍  
+
+
+> Dica: Para alterar o nome de uma imagem basta executarmos o comando docker tag. Então docker tag teste/app-node:1.0 dockeridjoseromario/app-node:1.0.
+
+> Info: Docker Hub é capaz de reutilizar as camadas já existentes também no nosso repositório remoto quando fazemos o segundo push. E isso é muito legal.
+
 
 [README]: ../#readme
 [Cgroups]: https://access.redhat.com/documentation/pt-br/red_hat_enterprise_linux/6/html/resource_management_guide/ch01
