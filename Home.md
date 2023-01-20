@@ -6,6 +6,8 @@
 5. [Acessando um Container Ativo](#Acessando-um-Container-Ativo)
 6. [Mapeando Port Container](#Mapeando-Port-Container)
 7. [Entendendo e criando imagens Docker](#Entendendo-e-criando-imagens-Docker)
+8. [Persistência Dados em Container Docker](#Persistência-Dados-em-Container-Docker)
+8. [Conhecendo as Redes do Docker](#Conhecendo-as-Redes-do-Docker)
 
 
 
@@ -386,12 +388,428 @@ a416f5060b0c: Layer already exists
 1.3: digest: sha256:04d9be7e13261ebe5d1e51eea398bb625a3c1f2849357685dcfa94720f5414bb size: 2840 
 ```
 
-Agora acesse a sua conta no Docker Hub e verifique se a imagem está lá. 👍  
+Agora acesse a sua conta no Docker Hub e verifique se a imagem está lá. 👍 
 
 
 > Dica: Para alterar o nome de uma imagem basta executarmos o comando docker tag. Então docker tag teste/app-node:1.0 dockeridjoseromario/app-node:1.0.
 
 > Info: Docker Hub é capaz de reutilizar as camadas já existentes também no nosso repositório remoto quando fazemos o segundo push. E isso é muito legal.
+
+
+# Persistência Dados em Container Docker
+
+Quando containers são removidos, os dados são perdidos, pois a camada read/write criada na criação do container é uma camada temporária.
+
+Para resolver esse problema de persistência, podemos persistir dados em definitivo através de volumes e bind mounts. 
+
+Existem três tipos para persistir dados em um container:
+* Bind mount, que é uma maneira com que podemos fazer um build entre o file system do nosso sistema operacional e o sistema de arquivos do nosso container. Então teremos uma ponte entre essas duas partes, que vai persistir essa informação no nosso host.
+* Volume, que será gerenciado pelo Docker.
+* Tmpfs, que é temporário.
+
+** Bind mounts
+
+Vamos executar o comando ```docker run``` com a flag ```-v``` passando a pasta do meu host e a pasta do container separadas por dois pontos. Por exemplo, dentro do meu host tenho o diretório ```~/mount-docker``` e dentro do container eu terei um diretório chamado ```/app```, onde tudo que for gravado dentro desse diretório será persistido nesse ~/mount-docker no meu host. A flag ```-v``` é usada para fazer o bind de um ponto de montagem.
+
+```sh
+   docker run -it --name ubuntu-bind -v ~/mount-docker:/app ubuntu bash
+ ```
+
+Agora entre na pasta ```/app``` do seu container e crie um arquivo com o nome ```arq-test-volume.txt```
+
+```sh
+   cd app/ && touch arq-test-volume.txt && ls 
+```
+
+Abra o gerenciador de arquivos de seu host e veja que o arquivo ```arq-test-volume.txt``` foi persistido na pasta ```mount-docker```. 
+
+Agora pare o container com ```Ctrl + D``` e crie outro container, definindo o mesmo bind mount para a pasta ```/app```.
+
+```sh
+   docker run -it --name ubuntu-mount -v ~/mount-docker:/app ubuntu bash
+```
+
+Agora execute o comando ```cd app && ls ``` e veja que o “arq-test-volume.txt” ainda aparece. Isso é por que que o arquivo foi persistido na máquina host e não no container.
+
+Dessa forma conseguimos persistir informações entre containers de maneira prática.
+
+> Info: Outra forma de fazer o bind mounts é usar a flag --mount ao inves da flag –v . 
+
+
+## Volumes
+
+A segunda solução ```volume```, que é a mais recomendada para se usar, pois os ```volumes``` são áreas gerenciadas pelo próprio Docker dentro do file system da máquina host. Onde os dados continuam sendo persistidos dentro da máquina host original, mas em uma área gerenciada pelo Docker tornando o processo mais seguro.
+
+O primeiro passo para trabalhar com ```volumes``` é criar o volume com o comando:
+```sh
+   docker volume create meu-docker-volume
+```
+
+Para listar os volumes execute o comando:
+```sh
+   docker volume ls
+```
+```sh
+DRIVER    VOLUME NAME
+local     meu-docker-volume
+```
+
+Agora vamos executar o comando ```docker run``` com a ```flag -v```, só que agora ao invés de colocarmos o caminho da nossa pasta do host, vamos passar o nome do volume que acabamos de criar e em seguida listar o conteúdo da pasta ```/app```.
+
+```sh
+   docker run -it --name ubuntu-volume -v meu-docker-volume:/app ubuntu bash
+```
+```sh
+   cd app && ls
+```
+
+Veja que está vazio, isso por que mais que a pasta ```/app``` seja igual, agora nós estamos utilizando um ponto dentro do nosso host diferente. Antes estávamos utilizando o diretório na nossa home, mas agora estamos usando o volume ```meu-docker-volume``` gerenciado pelo Docker.
+
+Vamos criar um arquivo qualquer com o comando ```touch arquivo-qualquer.txt```, sair do container com ```CTRL + D```, criar um novo container e em seguida listar o conteúdo da pasta ```/app``` desse novo container.
+```sh
+   docker run -it --name ubuntu-volume-dois -v meu-docker-volume:/app ubuntu bash
+```
+```sh
+   cd app && ls
+```
+Veja que o arquivo ```arquivo-qualquer.txt``` está lá na pasta ```/app```.
+
+Vamos executar o comando ```docker volume inspect``` para conseguimos informações do volume, entre elas o caminho de montagem do volume no nosso host.
+```sh
+   docker volume inspect meu-docker-volume
+```
+```
+[
+    {
+        "CreatedAt": "2022-12-28T22:22:01-03:00",
+        "Driver": "local",
+        "Labels": {},
+        "Mountpoint": "/var/lib/docker/volumes/meu-volume/_data",
+        "Name": "meu-volume",
+        "Options": {},
+        "Scope": "local"
+    }
+]
+```
+ 
+Veja que o ponto de montagem é ```/var/lib/docker/volumes/meu-volume/_data```. 
+Info: para acessar essa pasta você precisa estar logado com o super usuário, o comando sudo antes do comando cd não é suficiente.
+
+Agora sabemos onde os nossos arquivos estão, e apesar do volume ser gerenciado pelo Docker, conseguimos utilizar os comandos do Docker para gerenciar esse volume. O comando ```docker volume --help``` mostra todas a opções, onde podemos inspecionar, remover, listar os nossos volumes.
+
+Agora não dependemos diretamente de uma estrutura de pastas específicas do nosso sistema operacional. Sabemos como armazenar e reutilizar arquivos entre execuções de containers, o que é muito útil para aplicações stateful.
+
+
+## Tmpfs
+
+Chegamos ao terceiro tipo que podemos utilizar de persistência com o Docker, que são os tmpfs.
+Info: o tipo tmpfs só irá funcionar no host Linux.
+
+A diferença  para os outros dois tipos, é que agora não vamos utilizarmos a flag -v, pois ele tem uma flag própria que é --tmpfs. Então vamos criamos um novo container e listar o conteúdo da pasta ```/app```:
+
+```sh
+  docker run -it --name ubuntu-tmpfs --tmpfs=/app ubuntu bash
+```
+```sh
+   cd app && ls
+```
+
+Repara a pasta ```app``` está com um fundo verde, assim como a pasta tmp. E isso significa que é uma pasta temporária e está sendo escrita na memória do nosso host.
+
+A ideia do ```tmpfs``` é basicamente persistir dados na memória do seu host, e não na camada de ```read-write``` do container.
+
+Isso é importante, por exemplo, quando temos algum dado sensível que não queremos persistir na camada de read-write por questões de segurança, mas precisamos tê-los de alguma maneira.
+
+Então Essa é a ideia do tmpfs. Onde caso queiramos colocar algum dado temporário que não deve ser armazenado de maneira alguma na camada de read-write, podemos utilizar o tmpfs também.
+
+
+# Conhecendo as Redes do Docker
+
+Entendemos como o container se comunica com o nosso host através do mapeamento de portas, mas agora precisamos sabermos como os containers se comunicam entre si, pois por natureza os containers são isolados. Por exemplo, temos uma aplicação back-end e um container que precisa comunicar com o banco de dados que está em outro container.
+
+Quando rodamos o comando ```docker run``` e não passamos a flag ```--network```, o docker configura o container com a rede default que do tipo bridge. E é através dessa rede é que os containers conseguem se comunicar um com o outro.
+
+O docker tem 3 tipos de redes:
+* bridge: Que tem seu ID, o driver bridge, e um escopo local;
+* host:  Que tem seu ID, o driver host, e um escopo local;
+* none:  Que tem seu ID, o driver null, e um escopo local.
+
+Execute o seguinte comando para vermos as redes do docker:
+```sh
+   docker network ls
+```
+```sh
+   NETWORK ID     NAME      DRIVER    SCOPE
+   180335d10093   bridge    bridge    local
+   a82723d6da8c   host      host      local
+   dc39aabc2d5b   none      null      local
+```
+
+## Rede bridge
+
+A ```bridge``` é a rede padrão do docker, por isso nossos containers as receberam ela automaticamente quando a flag ```--network``` é passanda no comando ```docker run```.
+
+Vamos criar um novo container com a flag ```-d``` para o container ficar detechar, a flag ```-it``` para executar em modo interativo, e a flag ```--name``` para darmos um nome ao nosso container:
+
+> Info: Quando não usamos a flag --name o docker gera um nome aleatório.
+> Info: Vamos usamos os names dos containers ao invés do IDs para deixar o teste mais didático.
+
+```sh
+   docker run -d -it --name container-01 ubuntu bash
+```
+
+Executar o comando ```docker inspect``` passando o name do nosso container para ver as configurações do container criado: 
+```sh
+   docker inspect container-01
+```
+
+Veja que no final da saída, tem a parte que fala da Networks bridge. A saída foi compactada para economizar espaço.
+```
+[
+    {
+        "Id": "c9d504ac8db19db42e4eb55a2910ee743e861",
+        "Created": "2022-12-29T11:52:39.8506207Z"
+        ............
+        "NetworkSettings": {
+            .......
+            "MacAddress": "",
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    ...
+                    "Gateway": "172.17.0.1",
+                    "IPAddress": "172.17.0.2",
+                      ...
+                }
+            }
+        }
+    }
+]
+```
+
+Agora vamos repetir o passo anterior, criando outro container mas passando valor ```container-02``` para a flag ```--name``` e executar o comando inspect novamente.
+```sh
+   docker run -d -it --name container-02 ubuntu bash
+```
+```sh
+  docker inspect container-02
+```
+```sh
+[
+    {
+        "Id": "7f2f9cfec633e88c1a661a8ece78ccadf2a21f75fa2",
+        "Created": "2022-12-29T11:52:39.8506207Z"
+        ............
+        "NetworkSettings": {
+            .......
+            "MacAddress": "",
+            "Networks": {
+                "bridge": {
+                    "IPAMConfig": null,
+                    ...
+                    "Gateway": "172.17.0.1",
+                    "IPAddress": "172.17.0.3",
+                    "IPPrefixLen": 16,
+                    ...
+                }
+            }
+        }
+    }
+]
+```
+
+Veja que os dos containers estão na mesma rede bridge, com o mesmo Gateway 172.17.0.1 e o que mudou foram os IPs. Onde o container-01 tem o IP 172.17.0.2 e o outro container-02 tem o IP 172.17.0.3 
+
+Agora sabemos que é possível um container comunicar um com ou outro, pois os dois então na mesma rede. Vamos fazermos um teste par vermos essa comunicação.
+
+Vamos acessar o container ```container-01``` com o comando ```docker exec```.
+```sh
+   docker exec -it container-01 bash
+```
+
+Agora vamos instalar o PING pois essa imagem ubunto que usamos não vem com o PING instalado.
+```sh
+   apt-get update && apt-get install iputils-ping
+```
+
+Agora com o PING instalado vamos fazermos o nosso teste:
+```
+  ping 172.17.0.3
+```
+```sh
+PING 172.17.0.3 (172.17.0.3) 56(84) bytes of data.
+64 bytes from 172.17.0.3: icmp_seq=1 ttl=64 time=1.06 ms
+64 bytes from 172.17.0.3: icmp_seq=2 ttl=64 time=0.060 ms
+--- 172.17.0.3 ping statistics ---
+13 packets transmitted, 13 received, 0% packet loss, time 12442ms
+rtt min/avg/max/mdev = 0.044/0.139/1.064/0.266 ms
+```
+
+Ufa, a comunicação foi bem sucedida!!!  
+
+Então conseguimos fazer a comunicação entre containers via IP. Mas o problema de fazer a comunicação entre containers por IP é que os containers são suscetíveis a reiniciar e com isso é gerado IPs diferente.
+
+Para evitar esse problema, precisamos criamos a nossa própria rede, para que os containers se comuniquem por nome aos invés de IP.
+
+
+### Criando nossa propria rede
+
+Como podemos fazer para ter uma comunicação mais estável entre containers? Porque vimos que o IP é uma coisa que não podemos garantir.
+
+Para termos uma comunicação estável entre os containers, a comunicação deve ser feita via host name, onde para isso precisamos dar um nome para o container com a flag ```--name``` e passar também um nova flag ```--network```.
+
+Sabemos que temos as redes que já são padrão do Docker: a bridge, a host e a none. Mas para que consigamos fazer a comunicação entre containers via host name nós precisamos criar nossa própria rede com o comando com o seguinte comando:
+ 
+> Info: Vamos criar uma rede que faça o papel de bridge, então vamos utilizar o driver de ```bridge```. O último parâmetro do comando é o nome da rede.
+
+```sh
+   docker network create --driver bridge minha-rede-bridge
+```
+
+Vamos verificar como ficou as redes do docker agora:
+```sh
+   docker network ls
+```
+```sh
+NETWORK ID     NAME                DRIVER    SCOPE
+180335d10093   bridge              bridge    local
+a82723d6da8c   host                host      local
+85241ed0797b   minha-rede-bridge   bridge    local
+dc39aabc2d5b   none                null      local
+```
+
+Com a nosso rede criada. Vamos criarmos os containers apontando para a nova rede.
+
+```sh
+   docker run -d -it --name ubuntu-minha-rede-bridge-01 --network minha-rede-bridge ubuntu bash
+```
+
+Execute o comando ```docker inspect``` para ver como ficou a configuração da rede do nosso container ```ubuntu-minha-rede-bridge-01```
+```sh
+   docker inspect ubuntu-minha-rede-bridge-01
+```
+```sh
+[
+    {
+        "Id": "25e6f9c3afe7b082130a179fca69475c2df1053adc2",
+        "Created": "2022-12-29T15:01:57.0507893Z",
+        ...
+        "Name": "/ubuntu-minha-rede-bridge-01",
+        ...
+        "NetworkSettings": {
+            "Bridge": "",
+            ....
+            "Networks": {
+                "minha-rede-bridge": {
+                    ...             
+                    "Gateway": "172.21.0.1",
+                    "IPAddress": "172.21.0.2",
+                    .....
+                }
+            }
+        }
+    }
+]
+```
+
+Veja que agora dentro da parte de network está a “minha-rede-bridge”, que criamos. Temos outras informações com, o IP ```172.19.0.2``` e com esse Name de ```ubuntu-minha-rede-bridge-01```.
+
+
+Vamos criarmos outro container, instalar o PING e fazer o teste de comunicação dessa vez através host name.
+
+```sh
+  docker run -d -it --name ubuntu-minha-rede-bridge-02 --network minha-rede-bridge ubuntu
+```
+```sh
+   docker exec -it ubuntu-minha-rede-bridge-02 bash
+```
+```sh
+   apt-get update && apt-get install iputils-ping
+```
+```sh
+   ping ubuntu-minha-rede-bridge-01
+```
+```sh
+PING ubuntu-minha-rede-bridge-01 (172.21.0.2) 56(84) bytes of data.
+64 bytes from ubuntu_01.minha-rede-bridge (172.21.0.2): icmp_seq=1 ttl=64 time=0.109 ms
+64 bytes from ubuntu_01.minha-rede-bridge (172.21.0.2): icmp_seq=2 ttl=64 time=0.244 ms
+64 bytes from ubuntu_01.minha-rede-bridge (172.21.0.2): icmp_seq=3 ttl=64 time=0.130 ms
+64 bytes from ubuntu_01.minha-rede-bridge (172.21.0.2): icmp_seq=4 ttl=64 time=0.133 ms
+64 bytes from ubuntu_01.minha-rede-bridge (172.21.0.2): icmp_seq=5 ttl=64 time=0.131 ms
+--- ubuntu_01 ping statistics ---
+22 packets transmitted, 22 received, 0% packet loss, time 21094ms
+rtt min/avg/max/mdev = 0.074/0.131/0.244/0.029 ms
+```
+
+Que lindo!!! 👍  
+
+Repara que ele está fazendo a comunicação para o IP inclusive do container ubuntu-minha-rede-bridge-01. Ele está mostrando que é a 172.19.0.2. 
+Conseguimos agora comunicar dois containers via host name com a ```user-defined bridge```.
+
+Nas redes ```user-defined bridges```, ou seja, as redes que são criadas por usuários de bridge, provêm a resolução automática de DNS entre containers.
+Então conseguimos agora comunicar diferentes containers via host name para facilitar a comunicação entre eles. 
+
+
+## Redes none
+
+Agora iremos veremos como funcionam a rede ```none```, que utiliza o ```driver null```.
+
+Vamos criarmos um novo container com a rede ```none``` e depois iremos inspecionar-lo para ver como ficou a configuração de rede. 
+
+```sh
+   docker run -d -it --name ubuntu-none --network none ubuntu bash
+```
+```sh
+   docker inspect ubuntu-none
+```
+```sh
+[
+    {
+        "Id": "fde4b260a338b6b4488be1a21d4057bda164d",
+        ...
+        "Name": "/ubuntu-none",
+        ... 
+        "NetworkSettings": {
+            "Bridge": "",
+            ...
+            "Networks": {
+                "none": {
+                    "IPAMConfig": null,
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "DriverOpts": null
+                }
+            }
+        }
+    }
+]
+```
+
+Veja que a parte Networks ele está utilizando a rede none e que não tem IP configurado. Isso quer dizer que quando utilizamos o driver none, estamos simplesmente falando que esse container não terá qualquer interface de rede vinculada a ele. Ele ficou completamente isolado a nível de rede.
+
+
+## Redes host
+
+Agora iremos veremos como funcionam a rede ```host```, que utiliza o ```driver host```. Essa ao contrário da rede none, dá acesso direto ao nosso container sem tem que fazermos o mapeamento de port que vimos na sessão [Mapeando Port Container].
+
+Vamos criarmos um novo container com a rede ```none``` e depois iremos inspecionar-lo para ver como ficou a configuração de rede. 
+
+
+Vamos criarmos um novo container com a rede ```host``` e depois iremos inspecionar-lo para ver como ficou a configuração de rede. A imagem desse container será a que criamos na sessão  [Entendendo e criando imagens Docker] para podemos fazer o teste de acessar a aplicaçõa no browser. 
+> Info: lembrando que essa imagem expõe a porta 3000.
+
+```sh
+   docker run -d -it --name app-node --network host dockeridjoseromario/app-node:1.3 bash
+```
+Agora abra uma aba do seu navegador e tentar acessar essa aplicação http://localhost:3000, que legal funcionou!!! 👍 
+
+A rede host retira quaisquer isolamentos que tenha entre a interface de rede do container e do host. Isso porque utiliza o driver host, que quer dizer que está utilizando a mesma rede da máquina host.
+
+> Info: Caso tivesse alguma outra aplicação rodando na porta 3000 do host, daria um problema de conflito de portas, pois a interface de rede seria a mesma.
+
+> Dica: O comando ```docker stop container $(docker ps -aq)``` interrompe todos os containers em execução.
 
 
 [README]: ../#readme
