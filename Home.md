@@ -7,7 +7,9 @@
 6. [Mapeando Port Container](#Mapeando-Port-Container)
 7. [Entendendo e criando imagens Docker](#Entendendo-e-criando-imagens-Docker)
 8. [Persistência Dados em Container Docker](#Persistência-Dados-em-Container-Docker)
-8. [Conhecendo as Redes do Docker](#Conhecendo-as-Redes-do-Docker)
+9. [Conhecendo as Redes do Docker](#Conhecendo-as-Redes-do-Docker)
+10. [Exemplo de Comunicação entre Dois Containers](#Exemplo-de-Comunicação-entre-Dois-Containers)
+11. [Automatizando com o Docker Compose](#Automatizando-com-o-Docker-Compose)
 
 
 
@@ -810,6 +812,124 @@ A rede host retira quaisquer isolamentos que tenha entre a interface de rede do 
 > Info: Caso tivesse alguma outra aplicação rodando na porta 3000 do host, daria um problema de conflito de portas, pois a interface de rede seria a mesma.
 
 > Dica: O comando ```docker stop container $(docker ps -aq)``` interrompe todos os containers em execução.
+
+
+# Exemplo de Comunicação entre Dois Containers
+
+Vamos subirmos agora dois containers, um com a imagem de uma aplicação NODE.js que irá comunicar com o banco de dados MongoDB em outro container. 
+Vamos primeiro baixar as imagens do Docker Hup para o nosso docker local com o comando docker pull
+
+```sh
+  docker pull mongo:4.4.6
+  docker pull dockeridjoseromario/books:1.0
+```
+
+Agora vamos criamos um container com a imagem do MongoDB configurando e a rede que criamos na sessão anterior.
+> Info: Executar o comando ```docker network ls``` para ver as redes.
+
+```sh
+$ docker run -d --name mongo --network minha-rede-bridge  mongo:4.4.6
+```
+
+Agora vamos criarmos o container com a imagem da aplicação books que irá acessar o banco de dados MongoDB, observe que também iremos fazermos o mapeamento de portas com a ```flag -p``` para que possamos acessar o container do nosso hosts.
+> Info: Nesse caso é preciso fazer o mapeamento de portas, porque não podemos utilizar a rede host. Porque estamos utilizando a rede ```minha-rede-bridge``` para comunicar com o MongoDB.
+
+```sh
+$ docker run -d -it --name books --network minha-rede-bridge -p 3000:3000 dockeridjoseromario/books:1.0
+```
+
+Vamos abrir uma nova aba no meu navegador, acessar o endereço ```http://localhost:3000```. Mas veja que não tem nada, mas isso é por que temos que acessa o endpoint ```http://localhost:3000/seed``` para popular o banco de dados. Agora sim, si atualize a página ```http://localhost:3000```  verá que todos os dados do banco estão sendo carregados na nossa aplicação.
+
+Nossa aplicação node que é uma aplicação back-end e front, ela comunica com o banco de dados para exibir as informaçãos de livros para o usário. 👍
+
+
+# Automatizando com o Docker Compose
+
+O ```Docker Compose``` nada mais é do que uma ferramenta de coordenação de containers. Não confunda com orquestração, são coisas diferentes.
+
+Então o ```Docker Compose``` vai nos auxiliarmos a executar e a compor diversos containers em um mesmo ambiente, através de um único arquivo de definição ```docker-compose.yml```.
+
+Vamos usar um projeto de exemplo já existente, então baixe o seguinte projeto que já tem o ```docker-compose.yml``` do repositório no GitHub com o comando:
+```sh
+   git clone https://github.com/romarioviana/docker-compose.git
+```
+
+Iremos fazermos basicamente a mesma coisa que fizemos na sessão anterior na linha de comando, mas agora a configuração fica em um único arquivo de definição que irá automatização do nosso ambiente. E essa automatização será coordenada pelo Docker Compose através de comandos.
+
+Entre no diretório ```docker-compose``` e vizualise o conteúdo do arquivo ```docker-compose.yml``` com seu editor preferido.
+
+Vamos explicar a estrutura do arquivo
+
+```sh
+version: “3.9” → define a versão do nosso yml
+services: → onde definimos todos os serviços 
+  mongo → definimos o nosso serviço para o MongoDB
+    image: mongo:4.4.6 → define qual a imagem e versão do MongoDB.
+    container_name: mongo → define o nome do nosso container 
+    networks: → onde definimos a nossa rede
+      compose-bridge → definimos a rede que será usada
+  books → definimos o nosso serviço para a aplicação Alura-books
+    image: dockeridjoseromario/books:1.0 → define qual a imagem e versão da books.
+    container_name: app-node-books → define o nome do nosso container 
+    networks: → onde definimos a nossa rede
+      compose-bridge → definimos a rede que será usada
+    ports: → onde definimos o mapeamento de portas do container com o nosso hosts
+      3000:3000 → porta 3000 do host será mapeada para a porta 3000 do container
+    depends_on → onde definimos as dependência do serviço, só irá rodar após as dependências
+      mongo → define que o serviço só irá rodar após o serviço mongo terminar
+networks: → onde definimos as nossas redes
+  compose-bridge: → define o nome da nossa rede
+    driver: bridge → define o tipo da nossa rede
+```
+ 
+Então observe que fizemos basicamente o que fizemos na linha de comando, só que tudo foi definido só em um ```docker-compose.yml```.
+
+Agora vamos abrirmos um terminal nesse diretório ```docker-compose``` que eu já tenho o arquivo docker-compose.yml, e vamos executar o comando ```docker compose``` com a flag ```up``` que é reponsável por criar e inicializar os containers.
+> Info: Não coloquei em modo detached para entendermos o que ele está fazendo, veja a saída. A saída foi compactada para economizar espaço.
+
+```sh 
+ docker compose up
+```
+
+```sh
+[+] Running 2/2
+ ⠿ Container mongo          Created                                                                                                                                    0.2s
+ ⠿ Container app-node-book  Created                                                                                                                                    0.1s
+Attaching to app-node-book, mongo
+mongo          | {"t":{"$date":"2023-01-20T23:26:09.467+00:00"},"s":"I",  "c":"CONTROL",  "id":23285,   "ctx":"main"}
+mongo          | {"t":{"$date":"2023-01-20T23:26:09.510+00:00"},"s":"W",  "c":"ASIO",     "id":22601,   "ctx":"main"}
+mongo          | {"t":{"$date":"2023-01-20T23:26:09.512+00:00"},"s":"I",  "c":"NETWORK",  "id":4648601, "ctx":"main"}
+mongo          | {"t":{"$date":"2023-01-20T23:26:09.520+00:00"},"s":"I",  "c":"STORAGE",  "id":4615611, "ctx":"initandlisten","msg"}}
+app-node-book  |
+app-node-book  | > books@1.0.0 start
+app-node-book  | > node server.js
+app-node-book  |
+app-node-book  | (node:18) DeprecationWarning: `open()` is deprecated in mongoose >= 4.11.0, use `openUri()` instead, or set the `useMongoClient` option if using `connect()` or `createConnection()`. See http://mongoosejs.com/docs/connections.html#use-mongo-client
+app-node-book  | (Use `node --trace-deprecation ...` to show where the warning was created)
+app-node-book  | Server initialiazed on port 3000
+mongo          | {"t":{"$date":"2023-01-20T23:26:12.589+00:00"},"s":"I",  "c":"NETWORK",  "id":22943,   "ctx":"listener","msg":"Connection accepted","attr":{"remote":"172.19.0.3:34666","connectionId":1,"connectionCount":1}}
+mongo          | {"t":{"$date":"2023-01-20T23:26:12.603+00:00"},"s":"I",  "c":"NETWORK",  "id":51800,   "ctx":"conn1","msg":"client metadata","attr":{"remote":"172.19.0.3:34666","client":"conn1","doc":{"driver":{"name":"nodejs","version":"2.2.27"},"os":{"type":"Linux","name":"linux","architecture":"x64","version":"5.10.16.3-microsoft-standard-WSL2"},"platform":"Node.js v19.4.0, LE, mongodb-core: 2.1.11"}}}
+app-node-book  |
+app-node-book  |  Mongoose! Connected! mongodb://mongo:27017/books
+``` 
+
+Agora temos garantia de que está tudo em execução. Se voltarmos ao nosso navegador e acessar o endereço ```http://localhost:3000```. Mas veja que não tem nada, mas isso é por que temos que acessa o endpoint ```http://localhost:3000/seed``` para popular o banco de dados. Agora sim, si atualize a página ```http://localhost:3000```  verá que todos os dados do banco estão sendo carregados na nossa aplicação.
+
+Voltarmos ao terminal e der um ```Ctrl + C``` para destruir os containers. E agora vamos rodar o comando dessa vez com a flag ```-d``` para executarmos em modo detached.
+```sh
+  docker compose up -d
+```
+
+Aguns comandos do docker compose:
+* ```docker compose ps```: para ver os serviços criados;
+*```docker compose stop```: para parar os serviços;
+*```docker compose down```: para remover os contêineres e a rede que foi criada;
+* Tem muitos comando para controlar os nossos containres através do docker compose. Para conhecer sobre outro comando execute o comando docker compose ```--help```
+
+Chegou o fim dessa jornada 👍 
+ 
+Existem algumas coisas que seriam interessantes fazer, como a sessão de deploy, que permite fazer toda uma configuração de, por exemplo, número de réplicas: quantos containers de determinado serviço você quer; a parte de placement, como você vai ajustar isso a nível de paralelismo e tudo mais. Só que para isso teríamos que usar o Docker em modo swarm e o Docker stack deploy que não é o nosso caso no momento. 
+
 
 
 [README]: ../#readme
