@@ -19,17 +19,20 @@ O **Docker** é uma plataforma open source que facilita a criação e administra
 
 ### O que iremos ver nesse Lab:
 
-* Instalação e configuração do Docker (README);
+* Instalação e configuração do Docker [README];
 * Entender os Containers e suas camadas;
 * Conhecer os principais comandos Docker; 
-* O que é um container
-* Como ele é diferente de uma máquina virtual
-* Quais são as características e peculiaridades de um container
-* Como ele vai funcionar.
-* Como interagir os containers entre si
-* Como podemos criar os nossos próprios containers
-* Usar containers de terceiros 
-* Como identificar se um container é original ou não, a nível de reconhecimento da comunidade.
+* O que é um container;
+* Quais são as características de um container;
+* Como ele vai funcionar;
+* Como interagir os containers;
+* Como criar nossas imagens;
+* Usar imagens de terceiros;
+* Persistencia de dados através de volumes;
+* Tipos de redes do docker;
+* Comunicação entres containers;
+* Coordenação de com o docker; 
+
 
 # Container
 
